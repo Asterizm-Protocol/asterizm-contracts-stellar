@@ -1,0 +1,17 @@
+[package]
+name = "asterizm-client"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true , features = ["alloc"]}
+alloy-sol-types = {version="1.3.1", default-features = false }
+alloy-primitives = {version="1.3.1", default-features = false  }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils", "alloc"] }

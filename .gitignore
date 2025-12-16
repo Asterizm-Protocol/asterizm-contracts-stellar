@@ -1,0 +1,12 @@
+build
+node_modules
+.yarn
+.idea
+keys
+.env
+target
+contracts/asterizm-client/test_snapshots/*
+contracts/asterizm-initializer/test_snapshots/*
+contracts/asterizm-relayer/test_snapshots/*
+contracts/asterizm-token-example/test_snapshots/*
+.DS_Store
