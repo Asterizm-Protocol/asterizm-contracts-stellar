@@ -24,6 +24,13 @@ fn check_nonnegative_amount(amount: i128) {
     }
 }
 
+pub(crate) const DAY_IN_LEDGERS: u32 = 17280;
+pub(crate) const INSTANCE_BUMP_AMOUNT: u32 = 7 * DAY_IN_LEDGERS;
+pub(crate) const INSTANCE_LIFETIME_THRESHOLD: u32 = INSTANCE_BUMP_AMOUNT - DAY_IN_LEDGERS;
+
+pub(crate) const BALANCE_BUMP_AMOUNT: u32 = 30 * DAY_IN_LEDGERS;
+pub(crate) const BALANCE_LIFETIME_THRESHOLD: u32 = BALANCE_BUMP_AMOUNT - DAY_IN_LEDGERS;
+
 #[derive(Clone)]
 #[contracttype]
 pub struct AllowanceDataKey {
@@ -156,24 +163,59 @@ impl Token {
     pub fn set_admin(env: &Env, new_admin: Address) {
         let admin = Self::admin(&env);
         admin.require_auth();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         env.storage()
             .persistent()
             .set(&StorageKey::Admin, &new_admin);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Admin,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         TokenUtils::new(&env).events().set_admin(admin, new_admin);
     }
 
     pub fn admin(env: &Env) -> Address {
-        env.storage()
+        let admin = env
+            .storage()
             .persistent()
             .get::<_, Address>(&StorageKey::Admin)
-            .unwrap()
+            .unwrap();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Admin,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
+        admin
     }
 
     pub fn set_client(env: Env, address: Address) {
         Self::admin(&env).require_auth();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         env.storage()
             .persistent()
             .set(&StorageKey::Client, &address);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Client,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
     }
 
     pub fn initialize(
@@ -193,6 +235,16 @@ impl Token {
             .persistent()
             .get(&StorageKey::Client)
             .ok_or(Error::NoClient)?;
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Client,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         env.authorize_as_current_contract(vec![
             &env,
@@ -236,6 +288,12 @@ impl Token {
             .persistent()
             .set(&StorageKey::CoinClient, &coin_client);
 
+        env.storage().persistent().extend_ttl(
+            &StorageKey::CoinClient,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
         Ok(())
     }
 
@@ -243,8 +301,27 @@ impl Token {
         check_nonnegative_amount(amount);
         let admin = Self::admin(&e);
         admin.require_auth();
+
+        e.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         receive_balance(&e, to.clone(), amount);
         TokenUtils::new(&e).events().mint(admin, to, amount);
+    }
+
+    pub fn set_metadata(e: Env, decimal: u32, name: String, symbol: String) {
+        if decimal > 18 {
+            panic!("Decimal must not be greater than 18");
+        }
+        let admin: Address = e.storage().persistent().get(&StorageKey::Admin).unwrap();
+        admin.require_auth();
+
+        e.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
+        write_metadata(&e, TokenMetadata { decimal, name, symbol });
     }
 
     pub fn receive_message(
@@ -263,6 +340,16 @@ impl Token {
             .persistent()
             .get(&StorageKey::Client)
             .ok_or(Error::NoClient)?;
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Client,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         let _: () = env.invoke_contract(
             &client_address,
@@ -328,6 +415,16 @@ impl Token {
             .get(&StorageKey::CoinClient)
             .ok_or(Error::NoCoinClient)?;
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::CoinClient,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
         if fee > 0 {
             spend_balance(&env, from.clone(), fee);
             receive_balance(&env, fee_receiver_address.clone(), fee);
@@ -349,6 +446,12 @@ impl Token {
             .persistent()
             .get(&StorageKey::Client)
             .ok_or(Error::NoClient)?;
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Client,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         env.authorize_as_current_contract(vec![
             &env,
@@ -382,8 +485,14 @@ impl Token {
 
         let refund_account = RefundTransferAccount { user: from, amount };
         env.storage().persistent().set(
-            &StorageKey::RefundTransferAccount(transfer_hash),
+            &StorageKey::RefundTransferAccount(transfer_hash.clone()),
             &refund_account,
+        );
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::RefundTransferAccount(transfer_hash),
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
         );
 
         Ok(())
@@ -412,6 +521,16 @@ impl Token {
             .persistent()
             .get(&StorageKey::Client)
             .ok_or(Error::NoClient)?;
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Client,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         env.authorize_as_current_contract(vec![
             &env,
@@ -449,6 +568,16 @@ impl Token {
             .persistent()
             .get(&StorageKey::Client)
             .ok_or(Error::NoClient)?;
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Client,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         let _: () = env.invoke_contract(
             &client_address,
@@ -491,6 +620,12 @@ impl Token {
                 .get(&StorageKey::CoinClient)
                 .ok_or(Error::NoCoinClient)?;
 
+            env.storage().persistent().extend_ttl(
+                &StorageKey::CoinClient,
+                BALANCE_LIFETIME_THRESHOLD,
+                BALANCE_BUMP_AMOUNT,
+            );
+
             if refund_fee > 0 {
                 spend_balance(&env, refund_account.user.clone(), refund_fee);
                 receive_balance(&env, fee_receiver_address.clone(), refund_fee);
@@ -513,6 +648,16 @@ impl Token {
             .persistent()
             .get(&StorageKey::Client)
             .ok_or(Error::NoClient)?;
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Client,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         env.authorize_as_current_contract(vec![
             &env,
@@ -549,6 +694,16 @@ impl Token {
             .get(&StorageKey::Client)
             .ok_or(Error::NoClient)?;
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Client,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
         env.authorize_as_current_contract(vec![
             &env,
             InvokerContractAuthEntry::Contract(SubContractInvocation {
@@ -582,6 +737,16 @@ impl Token {
             .persistent()
             .get(&StorageKey::Client)
             .ok_or(Error::NoClient)?;
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Client,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         env.authorize_as_current_contract(vec![
             &env,
@@ -617,6 +782,16 @@ impl Token {
             .get(&StorageKey::Client)
             .ok_or(Error::NoClient)?;
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Client,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
         env.authorize_as_current_contract(vec![
             &env,
             InvokerContractAuthEntry::Contract(SubContractInvocation {
@@ -646,11 +821,19 @@ impl Token {
 #[contractimpl]
 impl token::Interface for Token {
     fn allowance(e: Env, from: Address, spender: Address) -> i128 {
+        e.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         read_allowance(&e, from, spender).amount
     }
 
     fn approve(e: Env, from: Address, spender: Address, amount: i128, expiration_ledger: u32) {
         from.require_auth();
+
+        e.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
 
         check_nonnegative_amount(amount);
 
@@ -661,11 +844,19 @@ impl token::Interface for Token {
     }
 
     fn balance(e: Env, id: Address) -> i128 {
+        e.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         read_balance(&e, id)
     }
 
     fn transfer(e: Env, from: Address, to: Address, amount: i128) {
         from.require_auth();
+
+        e.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
 
         check_nonnegative_amount(amount);
 
@@ -676,6 +867,10 @@ impl token::Interface for Token {
 
     fn transfer_from(e: Env, spender: Address, from: Address, to: Address, amount: i128) {
         spender.require_auth();
+
+        e.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
 
         check_nonnegative_amount(amount);
 
@@ -688,6 +883,10 @@ impl token::Interface for Token {
     fn burn(e: Env, from: Address, amount: i128) {
         from.require_auth();
 
+        e.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         check_nonnegative_amount(amount);
 
         spend_balance(&e, from.clone(), amount);
@@ -696,6 +895,10 @@ impl token::Interface for Token {
 
     fn burn_from(e: Env, spender: Address, from: Address, amount: i128) {
         spender.require_auth();
+
+        e.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
 
         check_nonnegative_amount(amount);
 

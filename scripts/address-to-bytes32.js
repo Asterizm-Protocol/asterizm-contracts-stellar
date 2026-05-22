@@ -76,7 +76,7 @@ function toBytes32(address) {
     throw new Error("Unsupported address format");
 }
 
-// ---- examples (замени на свои) ----
+// ---- examples ----
 try {
     console.log({
         "Example C -> bytes32:": toBytes32("CCKXXYPESUAETPYWKKWBOWKQQ6O7RCU7MMZJ5OKDIUHIXNQENCB3Z6GK"),

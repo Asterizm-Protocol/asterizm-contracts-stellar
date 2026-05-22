@@ -24,6 +24,13 @@ pub enum StorageKey {
     Refund(Address, BytesN<32>),
 }
 
+pub(crate) const DAY_IN_LEDGERS: u32 = 17280;
+pub(crate) const INSTANCE_BUMP_AMOUNT: u32 = 7 * DAY_IN_LEDGERS;
+pub(crate) const INSTANCE_LIFETIME_THRESHOLD: u32 = INSTANCE_BUMP_AMOUNT - DAY_IN_LEDGERS;
+
+pub(crate) const BALANCE_BUMP_AMOUNT: u32 = 30 * DAY_IN_LEDGERS;
+pub(crate) const BALANCE_LIFETIME_THRESHOLD: u32 = BALANCE_BUMP_AMOUNT - DAY_IN_LEDGERS;
+
 #[derive(Clone)]
 #[contracttype]
 pub struct ClientProgramSettings {
@@ -230,16 +237,40 @@ impl AsterizmClient {
 
     pub fn set_admin(env: Env, new_admin: Address) {
         Self::admin(env.clone()).require_auth();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         env.storage()
             .persistent()
             .set(&StorageKey::Admin, &new_admin);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Admin,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
     }
 
     pub fn admin(env: Env) -> Address {
-        env.storage()
+        let admin = env
+            .storage()
             .persistent()
             .get::<_, Address>(&StorageKey::Admin)
-            .unwrap()
+            .unwrap();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Admin,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
+        admin
     }
 
     // Set trusted Initializer contract address
@@ -248,6 +279,12 @@ impl AsterizmClient {
         env.storage()
             .persistent()
             .set(&StorageKey::Initializer, &address);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Initializer,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
     }
 
     // Set trusted Relayer contract address
@@ -256,6 +293,12 @@ impl AsterizmClient {
         env.storage()
             .persistent()
             .set(&StorageKey::Relayer, &address);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Relayer,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
     }
 
     pub fn initialize(env: Env, local_chain_id: u64, manager: Address) -> Result<(), Error> {
@@ -272,6 +315,12 @@ impl AsterizmClient {
         env.storage()
             .persistent()
             .set(&StorageKey::Settings, &settings);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Settings,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         env.events().publish(
             (Symbol::new(&env, "initialize"),),
             InitializeEvent {
@@ -289,6 +338,11 @@ impl AsterizmClient {
             .persistent()
             .get(&StorageKey::Settings)
             .unwrap();
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Settings,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         settings.manager.require_auth();
         settings.manager = manager;
         env.storage()
@@ -311,6 +365,11 @@ impl AsterizmClient {
         refund_enabled: bool,
     ) -> Result<(), Error> {
         user_address.require_auth();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let key = StorageKey::Client(user_address.clone());
         if env.storage().persistent().has(&key) {
             return Err(Error::ClientAlreadyExists);
@@ -325,6 +384,11 @@ impl AsterizmClient {
             tx_id: 0,
         };
         env.storage().persistent().set(&key, &client_account);
+        env.storage().persistent().extend_ttl(
+            &key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         env.events().publish(
             (Symbol::new(&env, "new_client"),),
             NewClientEvent {
@@ -347,6 +411,11 @@ impl AsterizmClient {
         refund_enabled: bool,
     ) -> Result<(), Error> {
         user_address.require_auth();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let key = StorageKey::Client(user_address.clone());
         let mut client_account: ClientAccount = env.storage().persistent().get(&key).unwrap();
         client_account.relay_owner = relay_owner;
@@ -354,6 +423,11 @@ impl AsterizmClient {
         client_account.disable_hash_validation = disable_hash_validation;
         client_account.refund_enabled = refund_enabled;
         env.storage().persistent().set(&key, &client_account);
+        env.storage().persistent().extend_ttl(
+            &key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         env.events().publish(
             (Symbol::new(&env, "upd_client"),),
             UpdateClientEvent {
@@ -375,6 +449,11 @@ impl AsterizmClient {
         address: BytesN<32>,
     ) -> Result<(), Error> {
         user_address.require_auth();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let key = StorageKey::TrustedAddress(user_address.clone(), chain_id);
         if env.storage().persistent().has(&key) {
             return Err(Error::TrustedAddressAlreadyExists);
@@ -386,6 +465,11 @@ impl AsterizmClient {
             chain_id,
         };
         env.storage().persistent().set(&key, &trusted_address);
+        env.storage().persistent().extend_ttl(
+            &key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         env.events().publish(
             (Symbol::new(&env, "new_t_addr"),),
             NewTrustedAddressEvent {
@@ -404,6 +488,11 @@ impl AsterizmClient {
         chain_id: u64,
     ) -> Result<(), Error> {
         user_address.require_auth();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let key = StorageKey::TrustedAddress(user_address.clone(), chain_id);
         env.storage().persistent().remove(&key);
         env.events().publish(
@@ -419,6 +508,11 @@ impl AsterizmClient {
     /// Creates a sender for a client.
     pub fn create_sender(env: Env, user_address: Address, address: Address) -> Result<(), Error> {
         user_address.require_auth();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let key = StorageKey::Sender(user_address.clone(), address.clone());
         if env.storage().persistent().has(&key) {
             return Err(Error::SenderAlreadyExists);
@@ -429,6 +523,11 @@ impl AsterizmClient {
             address: address.clone(),
         };
         env.storage().persistent().set(&key, &sender);
+        env.storage().persistent().extend_ttl(
+            &key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         env.events().publish(
             (Symbol::new(&env, "new_sender"),),
             NewSenderEvent {
@@ -442,6 +541,11 @@ impl AsterizmClient {
     /// Removes a sender for a client.
     pub fn remove_sender(env: Env, user_address: Address, address: Address) -> Result<(), Error> {
         user_address.require_auth();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let key = StorageKey::Sender(user_address.clone(), address.clone());
         env.storage().persistent().remove(&key);
         env.events().publish(
@@ -463,9 +567,19 @@ impl AsterizmClient {
         tx_id: u128,
     ) -> Result<BytesN<32>, Error> {
         user_address.require_auth();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let client_key = StorageKey::Client(user_address.clone());
         let mut client_account: ClientAccount =
             env.storage().persistent().get(&client_key).unwrap();
+        env.storage().persistent().extend_ttl(
+            &client_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         client_account.tx_id += 1;
 
         let settings: ClientProgramSettings = env
@@ -473,9 +587,19 @@ impl AsterizmClient {
             .persistent()
             .get(&StorageKey::Settings)
             .unwrap();
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Settings,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         let trusted_addr_key = StorageKey::TrustedAddress(user_address.clone(), dst_chain_id);
         let trusted_address: ClientTrustedAddress =
             env.storage().persistent().get(&trusted_addr_key).unwrap();
+        env.storage().persistent().extend_ttl(
+            &trusted_addr_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         let xdr = user_address.clone().to_xdr(&env);
         let address = xdr.slice(xdr.len() - 32..xdr.len());
@@ -512,6 +636,11 @@ impl AsterizmClient {
         let outgoing_transfer_key =
             StorageKey::OutgoingTransfer(user_address.clone(), transfer_hash.clone().into());
         if env.storage().persistent().has(&outgoing_transfer_key) {
+            env.storage().persistent().extend_ttl(
+                &outgoing_transfer_key,
+                BALANCE_LIFETIME_THRESHOLD,
+                BALANCE_BUMP_AMOUNT,
+            );
             return Err(Error::TransferAlreadyExists);
         }
 
@@ -523,8 +652,17 @@ impl AsterizmClient {
         env.storage()
             .persistent()
             .set(&outgoing_transfer_key, &transfer_account_data);
-
+        env.storage().persistent().extend_ttl(
+            &outgoing_transfer_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         env.storage().persistent().set(&client_key, &client_account);
+        env.storage().persistent().extend_ttl(
+            &client_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         let transfer_hash: BytesN<32> = transfer_hash.into();
         env.events().publish(
@@ -553,13 +691,27 @@ impl AsterizmClient {
     ) -> Result<(), Error> {
         authorizer.require_auth();
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let sender_key = StorageKey::Sender(user_address.clone(), authorizer.clone());
         let _sender: ClientSender = env.storage().persistent().get(&sender_key).unwrap();
+        env.storage().persistent().extend_ttl(
+            &sender_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         let transfer_key =
             StorageKey::OutgoingTransfer(user_address.clone(), transfer_hash.clone());
         let mut transfer_account: TransferAccount =
             env.storage().persistent().get(&transfer_key).unwrap();
+        env.storage().persistent().extend_ttl(
+            &transfer_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         if transfer_account.success_execute || transfer_account.refunded {
             return Err(Error::MessgeAlreadyExists);
@@ -567,15 +719,32 @@ impl AsterizmClient {
 
         let client_key = StorageKey::Client(user_address.clone());
         let client_account: ClientAccount = env.storage().persistent().get(&client_key).unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &client_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
         let trusted_addr_key = StorageKey::TrustedAddress(user_address.clone(), dst_chain_id);
         let trusted_address: ClientTrustedAddress =
             env.storage().persistent().get(&trusted_addr_key).unwrap();
+        env.storage().persistent().extend_ttl(
+            &trusted_addr_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         let initializer: Address = env
             .storage()
             .persistent()
             .get(&StorageKey::Initializer)
             .unwrap();
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Initializer,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         env.authorize_as_current_contract(vec![
             &env,
@@ -621,6 +790,12 @@ impl AsterizmClient {
         env.storage()
             .persistent()
             .set(&transfer_key, &transfer_account);
+
+        env.storage().persistent().extend_ttl(
+            &transfer_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         Ok(())
     }
 
@@ -634,13 +809,27 @@ impl AsterizmClient {
     ) -> Result<(), Error> {
         authorizer.require_auth();
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let sender_key = StorageKey::Sender(user_address.clone(), authorizer.clone());
         let _sender: ClientSender = env.storage().persistent().get(&sender_key).unwrap();
+        env.storage().persistent().extend_ttl(
+            &sender_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         let transfer_key =
             StorageKey::OutgoingTransfer(user_address.clone(), transfer_hash.clone());
         let transfer_account: TransferAccount =
             env.storage().persistent().get(&transfer_key).unwrap();
+        env.storage().persistent().extend_ttl(
+            &transfer_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         if !transfer_account.success_execute || transfer_account.refunded {
             return Err(Error::MessgeCanNotBeResent);
@@ -648,12 +837,22 @@ impl AsterizmClient {
 
         let client_key = StorageKey::Client(user_address.clone());
         let client_account: ClientAccount = env.storage().persistent().get(&client_key).unwrap();
+        env.storage().persistent().extend_ttl(
+            &client_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         let initializer: Address = env
             .storage()
             .persistent()
             .get(&StorageKey::Initializer)
             .unwrap();
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Initializer,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         env.authorize_as_current_contract(vec![
             &env,
@@ -700,8 +899,19 @@ impl AsterizmClient {
     ) -> Result<(), Error> {
         user_address.require_auth();
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let client_key = StorageKey::Client(user_address.clone());
         let client_account: ClientAccount = env.storage().persistent().get(&client_key).unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &client_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
         if !client_account.refund_enabled {
             return Err(Error::RefundsNotEnabled);
         }
@@ -710,12 +920,24 @@ impl AsterizmClient {
             StorageKey::OutgoingTransfer(user_address.clone(), transfer_hash.clone());
         let transfer_account: TransferAccount =
             env.storage().persistent().get(&transfer_key).unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &transfer_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
         if transfer_account.success_execute || transfer_account.refunded {
             return Err(Error::TransferNotEligibleForRefund);
         }
 
         let refund_key = StorageKey::Refund(user_address.clone(), transfer_hash.clone());
         if env.storage().persistent().has(&refund_key) {
+            env.storage().persistent().extend_ttl(
+                &refund_key,
+                BALANCE_LIFETIME_THRESHOLD,
+                BALANCE_BUMP_AMOUNT,
+            );
             return Err(Error::RefundRequestAlreadyExists);
         }
 
@@ -723,6 +945,12 @@ impl AsterizmClient {
             status: RefundStatus::Pending,
         };
         env.storage().persistent().set(&refund_key, &refund_account);
+
+        env.storage().persistent().extend_ttl(
+            &refund_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         env.events().publish(
             (Symbol::new(&env, "add_refund"),),
             AddRefundEvent { transfer_hash },
@@ -740,13 +968,30 @@ impl AsterizmClient {
     ) -> Result<(), Error> {
         authorizer.require_auth();
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let sender_key = StorageKey::Sender(user_address.clone(), authorizer.clone());
         let _sender: ClientSender = env.storage().persistent().get(&sender_key).unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &sender_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         let transfer_key =
             StorageKey::OutgoingTransfer(user_address.clone(), transfer_hash.clone());
         let mut transfer_account: TransferAccount =
             env.storage().persistent().get(&transfer_key).unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &transfer_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
         if transfer_account.success_execute || transfer_account.refunded {
             return Err(Error::TransferNotEligibleForRefund);
         }
@@ -754,6 +999,12 @@ impl AsterizmClient {
         let refund_key = StorageKey::Refund(user_address.clone(), transfer_hash.clone());
         let mut refund_account: RefundAccount =
             env.storage().persistent().get(&refund_key).unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &refund_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         if refund_account.status != RefundStatus::Pending {
             return Err(Error::RefundRequestAlreadyProcessed);
         }
@@ -768,6 +1019,13 @@ impl AsterizmClient {
         env.storage()
             .persistent()
             .set(&transfer_key, &transfer_account);
+
+        env.storage().persistent().extend_ttl(
+            &transfer_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
         env.storage().persistent().set(&refund_key, &refund_account);
         Ok(())
     }
@@ -781,11 +1039,28 @@ impl AsterizmClient {
     ) -> Result<(), Error> {
         authorizer.require_auth();
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let sender_key = StorageKey::Sender(user_address.clone(), authorizer.clone());
         let _sender: ClientSender = env.storage().persistent().get(&sender_key).unwrap();
 
+        env.storage().persistent().extend_ttl(
+            &sender_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
         let client_key = StorageKey::Client(user_address.clone());
         let client_account: ClientAccount = env.storage().persistent().get(&client_key).unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &client_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
         if !client_account.refund_enabled {
             return Err(Error::RefundsNotEnabled);
         }
@@ -803,6 +1078,12 @@ impl AsterizmClient {
         env.storage()
             .persistent()
             .set(&transfer_key, &transfer_account);
+
+        env.storage().persistent().extend_ttl(
+            &transfer_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         Ok(())
     }
 
@@ -818,11 +1099,21 @@ impl AsterizmClient {
     ) -> Result<(), Error> {
         authorizer.require_auth();
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let initializer_addr: Address = env
             .storage()
             .persistent()
             .get(&StorageKey::Initializer)
             .unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Initializer,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         if authorizer != initializer_addr {
             return Err(Error::Unauthorized);
@@ -832,6 +1123,12 @@ impl AsterizmClient {
         if !env.storage().persistent().has(&client_key) {
             return Err(Error::Unauthorized);
         }
+
+        env.storage().persistent().extend_ttl(
+            &client_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         let incoming_transfer_key =
             StorageKey::IncomingTransfer(dst_address.clone(), transfer_hash.clone());
@@ -849,6 +1146,12 @@ impl AsterizmClient {
         env.storage()
             .persistent()
             .set(&incoming_transfer_key, &transfer_account);
+
+        env.storage().persistent().extend_ttl(
+            &incoming_transfer_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         env.events().publish(
             (Symbol::new(&env, "payload_recv"),),
@@ -875,8 +1178,18 @@ impl AsterizmClient {
     ) -> Result<(), Error> {
         authorizer.require_auth();
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let sender_key = StorageKey::Sender(dst_address.clone(), authorizer.clone());
         let _sender: ClientSender = env.storage().persistent().get(&sender_key).unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &sender_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         let settings: ClientProgramSettings = env
             .storage()
@@ -886,9 +1199,22 @@ impl AsterizmClient {
         let client_key = StorageKey::Client(dst_address.clone());
         let client_account: ClientAccount = env.storage().persistent().get(&client_key).unwrap();
 
+        env.storage().persistent().extend_ttl(
+            &client_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
         let trusted_addr_key = StorageKey::TrustedAddress(dst_address.clone(), src_chain_id);
         let trusted_address: ClientTrustedAddress =
             env.storage().persistent().get(&trusted_addr_key).unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &trusted_addr_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
         if trusted_address.address != src_address {
             return Err(Error::Unauthorized);
         }
@@ -900,6 +1226,13 @@ impl AsterizmClient {
             .persistent()
             .get(&incoming_transfer_key)
             .unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &incoming_transfer_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
         if transfer_account.success_execute || transfer_account.refunded {
             return Err(Error::MessageAlreadyExists);
         }
@@ -924,6 +1257,12 @@ impl AsterizmClient {
                 .get(&StorageKey::Relayer)
                 .unwrap();
 
+            env.storage().persistent().extend_ttl(
+                &StorageKey::Relayer,
+                BALANCE_LIFETIME_THRESHOLD,
+                BALANCE_BUMP_AMOUNT,
+            );
+
             let chain_type: u32 = env.invoke_contract(
                 &relay_address,
                 &Symbol::new(&env, "get_chain_type"),
@@ -945,6 +1284,12 @@ impl AsterizmClient {
         env.storage()
             .persistent()
             .set(&incoming_transfer_key, &transfer_account);
+
+        env.storage().persistent().extend_ttl(
+            &incoming_transfer_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
         Ok(())
     }
 
@@ -958,11 +1303,21 @@ impl AsterizmClient {
     ) -> Result<(), Error> {
         authorizer.require_auth();
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let initializer_addr: Address = env
             .storage()
             .persistent()
             .get(&StorageKey::Initializer)
             .unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Initializer,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         if authorizer != initializer_addr {
             return Err(Error::Unauthorized);
@@ -973,6 +1328,11 @@ impl AsterizmClient {
         if !env.storage().persistent().has(&outgoing_transfer_key) {
             return Err(Error::InvalidTransferHash);
         }
+        env.storage().persistent().extend_ttl(
+            &outgoing_transfer_key,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         env.events().publish(
             (Symbol::new(&env, "transfer_sending_result"),),

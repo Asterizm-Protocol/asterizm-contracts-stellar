@@ -22,6 +22,13 @@ pub enum StorageKey {
     Initializer,
 }
 
+pub(crate) const DAY_IN_LEDGERS: u32 = 17280;
+pub(crate) const INSTANCE_BUMP_AMOUNT: u32 = 7 * DAY_IN_LEDGERS;
+pub(crate) const INSTANCE_LIFETIME_THRESHOLD: u32 = INSTANCE_BUMP_AMOUNT - DAY_IN_LEDGERS;
+
+pub(crate) const BALANCE_BUMP_AMOUNT: u32 = 30 * DAY_IN_LEDGERS;
+pub(crate) const BALANCE_LIFETIME_THRESHOLD: u32 = BALANCE_BUMP_AMOUNT - DAY_IN_LEDGERS;
+
 #[contracterror]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[repr(u32)]
@@ -117,16 +124,40 @@ impl AsterizmRelayer {
 
     pub fn set_admin(env: Env, new_admin: Address) {
         Self::admin(env.clone()).require_auth();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         env.storage()
             .persistent()
             .set(&StorageKey::Admin, &new_admin);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Admin,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
     }
 
     pub fn admin(env: Env) -> Address {
-        env.storage()
+        let admin = env
+            .storage()
             .persistent()
             .get::<_, Address>(&StorageKey::Admin)
-            .unwrap()
+            .unwrap();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Admin,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
+
+        admin
     }
 
     // Set trusted Initializer contract address
@@ -135,6 +166,11 @@ impl AsterizmRelayer {
         env.storage()
             .persistent()
             .set(&StorageKey::Initializer, &address);
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Initializer,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
     }
 
     pub fn initialize(
@@ -177,6 +213,11 @@ impl AsterizmRelayer {
     pub fn update_settings(env: Env, manager: Address, system_fee: u64) -> Result<(), Error> {
         let mut settings = Settings::load(&env).ok_or(Error::NoSettings)?;
         settings.manager.require_auth();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         settings.manager = manager;
         settings.system_fee = system_fee;
         settings.save(&env);
@@ -186,6 +227,11 @@ impl AsterizmRelayer {
     pub fn create_custom_relayer(env: Env, owner: Address, fee: u64) -> Result<(), Error> {
         let settings = Settings::load(&env).ok_or(Error::NoSettings)?;
         settings.manager.require_auth();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         if CustomRelayer::load(&env, &owner).is_some() {
             return Err(Error::RelayerAlreadyExists);
         }
@@ -210,6 +256,11 @@ impl AsterizmRelayer {
         if updater != custom_relayer.owner && updater != settings.manager {
             return Err(Error::Unauthorized);
         }
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         custom_relayer.fee = new_fee;
         custom_relayer.save(&env, &owner);
 
@@ -227,6 +278,11 @@ impl AsterizmRelayer {
     pub fn create_chain(env: Env, id: u64, name: Symbol, chain_type: u32) -> Result<(), Error> {
         let settings = Settings::load(&env).ok_or(Error::NoSettings)?;
         settings.manager.require_auth();
+
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         if Chain::load(&env, id).is_some() {
             return Err(Error::ChainAlreadyExists);
         }
@@ -262,11 +318,21 @@ impl AsterizmRelayer {
     ) -> Result<(), Error> {
         authorizer.require_auth();
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let initializer_addr: Address = env
             .storage()
             .persistent()
             .get(&StorageKey::Initializer)
             .unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Initializer,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         if authorizer != initializer_addr {
             return Err(Error::Unauthorized);
@@ -319,11 +385,21 @@ impl AsterizmRelayer {
     ) -> Result<(), Error> {
         authorizer.require_auth();
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let initializer_addr: Address = env
             .storage()
             .persistent()
             .get(&StorageKey::Initializer)
             .unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Initializer,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         if authorizer != initializer_addr {
             return Err(Error::Unauthorized);
@@ -365,6 +441,10 @@ impl AsterizmRelayer {
     ) -> Result<(), Error> {
         relay_owner.require_auth();
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let relayer = CustomRelayer::load(&env, &relay_owner).ok_or(Error::NoCustomRelayerFound)?;
         if relayer.owner != relay_owner {
             return Err(Error::Unauthorized);
@@ -375,6 +455,12 @@ impl AsterizmRelayer {
             .persistent()
             .get(&StorageKey::Initializer)
             .unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Initializer,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         env.authorize_as_current_contract(vec![
             &env,
@@ -432,6 +518,10 @@ impl AsterizmRelayer {
     ) -> Result<(), Error> {
         relay_owner.require_auth();
 
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+
         let relayer = CustomRelayer::load(&env, &relay_owner).ok_or(Error::NoCustomRelayerFound)?;
         if relayer.owner != relay_owner {
             return Err(Error::Unauthorized);
@@ -442,6 +532,12 @@ impl AsterizmRelayer {
             .persistent()
             .get(&StorageKey::Initializer)
             .unwrap();
+
+        env.storage().persistent().extend_ttl(
+            &StorageKey::Initializer,
+            BALANCE_LIFETIME_THRESHOLD,
+            BALANCE_BUMP_AMOUNT,
+        );
 
         env.authorize_as_current_contract(vec![
             &env,
