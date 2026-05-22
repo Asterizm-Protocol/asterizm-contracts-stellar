@@ -869,3 +869,209 @@ stellar contract invoke \
   --address address
 
 ```
+
+# RWA Token (`asterizm-rwa-example`)
+
+`asterizm-rwa-example` is a copy of `asterizm-token-example` plus a compliance
+gate: a holder allowlist, per-account freeze, and a `governance`/`operator`
+role split (the legacy single `Admin` role is gone). The persistent storage
+layout is byte-for-byte compatible with `asterizm-token-example`, so a deployed
+instance of that contract (e.g. `LiqvidToken`) can be upgraded onto this wasm
+without losing state. Artifact: `asterizm_rwa_example.wasm`.
+
+Roles:
+
+- `governance` — rare/privileged ops: `upgrade`, `set_client`, `initialize`,
+  `mint`, `set_metadata`, `create/remove_trusted_addr`, `create/remove_sender`,
+  allowlist management, freeze/unfreeze, `set_gate_active`, `set_governance`,
+  `set_operator`. Recommended to be a Stellar multisig account.
+- `operator` — frequent automated ops: `receive_message`,
+  `process_refund_request`. This is the ClientServerGo automation key.
+
+The gate is OFF by default (`GateActive` absent → `false`): right after a fresh
+deploy or an upgrade the token behaves exactly like `asterizm-token-example`.
+
+## Build & upgrade
+
+```bash
+# Build the wasm artifact.
+stellar contract build
+# -> target/wasm32v1-none/release/asterizm_rwa_example.wasm
+
+# Upload the wasm and capture the returned wasm hash.
+stellar contract upload \
+  --wasm target/wasm32v1-none/release/asterizm_rwa_example.wasm \
+  --source-account AsterizmProdOwner \
+  --network CustomMainnet
+# -> <WASM_HASH>
+
+# Upgrade an existing token instance onto the new code.
+stellar contract invoke \
+  --id <TOKEN_ID> \
+  --source-account AsterizmProdOwner \
+  --network CustomMainnet \
+  -- \
+  upgrade \
+  --new_wasm_hash <WASM_HASH>
+```
+
+## `LiqvidToken` mainnet migration runbook
+
+`LiqvidToken` (`CAA4SZLVEY6FQTO7GA2AIWRPBKHS2F5VXIXWE3YIOIC6A6DI6PKBIP2K`) is a
+deployed `asterizm-token-example` instance. Mainnet Client:
+`CAP2XM6YGBT6Y4IMYBJOAL5NVKOOCCPWK7XFMFA3Q2UNZ7RE4X5DHFS4`.
+
+This runbook is executed by the CTO / governance. Steps 1–6 cause **zero
+downtime** (the gate stays `false`); step 7 activates the gate and must only be
+run after the allowlist has been fully verified.
+
+1. **upload + upgrade** — build `asterizm_rwa_example.wasm`, `stellar contract
+   upload` it, then `upgrade --new_wasm_hash <hash>` on `LiqvidToken`. Source =
+   the legacy `Admin` account. Instance state (balances, allowances, `Client`,
+   `CoinClient`, refund records) is preserved; only the executable code changes.
+
+   ```bash
+   stellar contract invoke \
+     --id CAA4SZLVEY6FQTO7GA2AIWRPBKHS2F5VXIXWE3YIOIC6A6DI6PKBIP2K \
+     --source-account <LEGACY_ADMIN> \
+     --network CustomMainnet \
+     -- \
+     upgrade \
+     --new_wasm_hash <WASM_HASH>
+   ```
+
+2. **init_roles** — one-shot; populates `Governance`/`Operator`. Source = the
+   legacy `Admin` account. The gate stays `false`.
+
+   ```bash
+   stellar contract invoke \
+     --id CAA4SZLVEY6FQTO7GA2AIWRPBKHS2F5VXIXWE3YIOIC6A6DI6PKBIP2K \
+     --source-account <LEGACY_ADMIN> \
+     --network CustomMainnet \
+     -- \
+     init_roles \
+     --governance <G> \
+     --operator <O>
+   ```
+
+3. **create_sender(operator)** — registers `operator` as a Sender in the
+   Client; otherwise `receive_message`/`process_refund_request` would fail.
+   Source = governance.
+
+   ```bash
+   stellar contract invoke \
+     --id CAA4SZLVEY6FQTO7GA2AIWRPBKHS2F5VXIXWE3YIOIC6A6DI6PKBIP2K \
+     --source-account <G> \
+     --network CustomMainnet \
+     -- \
+     create_sender \
+     --address <O>
+   ```
+
+4. **(optional) remove_sender** for the legacy admin Sender (source = governance).
+
+5. **add_to_allowlist** — populate the allowlist with the existing holders in
+   batches (holder list from scanner/indexer). MUST include `fee_receiver`, the
+   `governance` address, and `operator` if it will hold tokens.
+
+6. **Verify** `is_allowlisted` for the key addresses.
+
+7. **set_gate_active(true)** — source = governance. Activate the gate ONLY after
+   the allowlist has been fully verified — enabling it with an incomplete
+   allowlist instantly cuts off every non-listed holder.
+
+## Role / allowlist / freeze / gate commands
+
+Replace `<TOKEN_ID>` and `<NET>` (`CustomMainnet` or `testnet`) accordingly.
+`Vec<Address>` arguments are passed as a JSON array.
+
+```bash
+# --- roles ---
+stellar contract invoke --id <TOKEN_ID> --source-account <G> --network <NET> \
+  -- set_governance --new_governance <A>
+
+stellar contract invoke --id <TOKEN_ID> --source-account <G> --network <NET> \
+  -- set_operator --new_operator <A>
+
+# --- allowlist ---
+stellar contract invoke --id <TOKEN_ID> --source-account <G> --network <NET> \
+  -- add_to_allowlist --accounts '[ "<A1>", "<A2>" ]'
+
+stellar contract invoke --id <TOKEN_ID> --source-account <G> --network <NET> \
+  -- remove_from_allowlist --accounts '[ "<A1>", "<A2>" ]'
+
+# optional maintenance: proactively extend TTL of allowlist entries
+stellar contract invoke --id <TOKEN_ID> --source-account <G> --network <NET> \
+  -- bump_allowlist --accounts '[ "<A1>", "<A2>" ]'
+
+# --- freeze ---
+stellar contract invoke --id <TOKEN_ID> --source-account <G> --network <NET> \
+  -- freeze --account <A>
+
+stellar contract invoke --id <TOKEN_ID> --source-account <G> --network <NET> \
+  -- unfreeze --account <A>
+
+# --- gate master switch ---
+stellar contract invoke --id <TOKEN_ID> --source-account <G> --network <NET> \
+  -- set_gate_active --active true
+
+# --- views (read-only) ---
+stellar contract invoke --id <TOKEN_ID> --source-account <ANY> --network <NET> \
+  -- is_allowlisted --account <A>
+stellar contract invoke --id <TOKEN_ID> --source-account <ANY> --network <NET> \
+  -- is_frozen --account <A>
+stellar contract invoke --id <TOKEN_ID> --source-account <ANY> --network <NET> \
+  -- is_gate_active
+```
+
+## Manual `receive_message` (stopgap)
+
+> The primary path for redelivering a stuck incoming transfer is the
+> ClientServerGo console command `retry-receive <transfer_hash>` (chain-agnostic).
+> The direct call below is a **manual stopgap** for debugging or when
+> ClientServerGo is unavailable — not the normal path.
+>
+> ⚠️ Before running it, make sure the transfer has NOT been refunded on the
+> source chain. If it has, `confirm_incoming_refund` must have been called on
+> the Stellar Client (then this command correctly reverts). Re-delivering a
+> non-refunded transfer is safe; delivering a refunded one is a double-mint
+> attempt.
+
+`receive_message` is authorized by `operator`:
+
+```bash
+stellar contract invoke \
+  --id <TOKEN_ID> \
+  --source-account <OPERATOR_KEY> \
+  --network <NET> \
+  -- \
+  receive_message \
+  --dst_address <DST> \
+  --tx_id <TX_ID> \
+  --src_chain_id <SRC_CHAIN_ID> \
+  --src_address <SRC_ADDR> \
+  --transfer_hash <HASH> \
+  --payload <PAYLOAD>
+```
+
+Arguments come from the original incoming message (scanner / `payload_recv`
+event).
+
+## `confirm_incoming_refund` (on the Client)
+
+Called when a source-chain refund completes (usually automated by ClientServerGo;
+template provided for manual operations). Authorized by `operator`;
+`user_address` is the token contract address.
+
+```bash
+stellar contract invoke \
+  --id <CLIENT_ID> \
+  --source-account <OPERATOR_KEY> \
+  --network <NET> \
+  -- \
+  confirm_incoming_refund \
+  --authorizer <OPERATOR> \
+  --user_address <TOKEN_ID> \
+  --transfer_hash <HASH>
+```
+

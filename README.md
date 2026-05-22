@@ -2,6 +2,20 @@
 
 Asterizm protocol affords receive and send cross chain transfer of any messages
 
+## Workspace contracts
+
+The Cargo workspace (`members = ["contracts/*"]`) contains:
+
+- `asterizm-relayer` — translator/relay contract.
+- `asterizm-initializer` — initializer contract.
+- `asterizm-client` — client / client-receiver contract.
+- `asterizm-token-example` — reference cross-chain token (`asterizm_token_example.wasm`).
+- `asterizm-rwa-example` — regulated-asset (RWA) cross-chain token: a copy of
+  `asterizm-token-example` plus a compliance gate (holder allowlist + per-account
+  freeze, `governance`/`operator` roles). Artifact: `asterizm_rwa_example.wasm`.
+  Setup, upgrade and the `LiqvidToken` migration runbook are documented in
+  `setup.md` (section "RWA Token").
+
 ## Settings
 
 Current contracts are written with the usage of `Stellar` version 23.0.1.
@@ -51,6 +65,12 @@ stellar contract deploy \
   --network CustomMainnet \
   --alias asterizm_token_example \
   -- --admin GABWGZAYSXK6346WF6BSNLIK6X75NF73JQRLAYBMJKWUU5ESV7NKKFAU --decimal 9 --name AsterizmTestCoin --symbol ASTC
+stellar contract deploy \
+  --wasm target/wasm32v1-none/release/asterizm_rwa_example.wasm \
+  --source-account AsterizmProdOwner \
+  --network CustomMainnet \
+  --alias asterizm_rwa_example \
+  -- --governance GABWGZAYSXK6346WF6BSNLIK6X75NF73JQRLAYBMJKWUU5ESV7NKKFAU --operator GABWGZAYSXK6346WF6BSNLIK6X75NF73JQRLAYBMJKWUU5ESV7NKKFAU --decimal 9 --name AsterizmRwaCoin --symbol ARWA
 
 ```
 for more info check this [link](https://developers.stellar.org/docs/build/smart-contracts/getting-started/deploy-to-testnet)

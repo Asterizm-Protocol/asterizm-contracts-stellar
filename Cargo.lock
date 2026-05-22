@@ -254,6 +254,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterizm-rwa-example"
+version = "0.0.0"
+dependencies = [
+ "alloy-primitives",
+ "alloy-sol-types",
+ "soroban-sdk",
+ "soroban-token-sdk",
+]
+
+[[package]]
 name = "asterizm-token-example"
 version = "0.0.0"
 dependencies = [
