@@ -10,3 +10,4 @@ contracts/asterizm-initializer/test_snapshots/*
 contracts/asterizm-relayer/test_snapshots/*
 contracts/asterizm-token-example/test_snapshots/*
 .DS_Store
+.claude

@@ -915,13 +915,13 @@ stellar contract invoke \
   --new_wasm_hash <WASM_HASH>
 ```
 
-## `LiqvidToken` mainnet migration runbook
+## `RWAToken` migration runbook
 
 `LiqvidToken` (`CAA4SZLVEY6FQTO7GA2AIWRPBKHS2F5VXIXWE3YIOIC6A6DI6PKBIP2K`) is a
 deployed `asterizm-token-example` instance. Mainnet Client:
 `CAP2XM6YGBT6Y4IMYBJOAL5NVKOOCCPWK7XFMFA3Q2UNZ7RE4X5DHFS4`.
 
-This runbook is executed by the CTO / governance. Steps 1–6 cause **zero
+This runbook is executed by the governance. Steps 1–6 cause **zero
 downtime** (the gate stays `false`); step 7 activates the gate and must only be
 run after the allowlist has been fully verified.
 
